@@ -161,3 +161,16 @@ for(const[w,p]of Object.entries(per))for(let b=0;b<8;b++){const n=C.warmBar(+w,b
 test('compact minor scale uses minor degrees',()=>{const b=C.compactScale(9,[28,33,38,43],4,null,true);assert.ok(b.notes.some(n=>n.degree==='3'&&n.m%12===0));});
 test('day report compares with the day before',()=>{const r=C.dayReport({goal:1,days:{'2027-1-1':140,'2027-1-2':196}},[{t:new Date(2027,0,1,12).getTime(),name:'x',pct:70,hits:7,total:10},{t:new Date(2027,0,2,12).getTime(),name:'x',pct:80,hits:8,total:10}],new Date(2027,0,2));
 assert.match(r.lines[0],/40% more/);assert.match(r.lines[1],/10 points better/);assert.match(r.lines[3],/Streak: 2 days/);});
+test('pitch survives bright EQ: weak fundamental, loud treble and clicks',()=>{
+  const sr=48000;let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647-.5;
+  for(const f of[41.2,55,73.4,98,130.8]){const x=Float32Array.from({length:4096},(_,i)=>{const w=2*Math.PI*f*i/sr;return .05*Math.sin(w)+.12*Math.sin(2*w)+.12*Math.sin(23*w+1)+.1*Math.sin(31*w)+.1*rnd()});
+    const got=C.detectPitch(x,sr,{loose:.22,deep:true});assert.ok(got&&Math.abs(got-f)/f<.03,`${f} gave ${got}`)}
+});
+test('tempo drops 4 under 50% and stops at the floor',()=>{
+  assert.equal(C.nextBpm({bpm:90,pct:40},90).bpm,86);assert.equal(C.nextBpm({bpm:40,pct:10},90).bpm,40);
+  assert.equal(C.songTempo(100,100,30),96);assert.equal(C.songTempo(100,50,30),50);assert.equal(C.songTempo(100,98,90),null);
+});
+test('day sections split games, warm-ups, songs and parts into bands',()=>{
+  const s=C.daySections([{id:'game:box',pct:90},{id:'game:w3',pct:10},{id:'a',pct:65},{id:'p',pct:45,practice:true}]);
+  assert.deepEqual(s.map(x=>[x.count,x.bands[0].label]),[[1,'85%+'],[1,'0–19%'],[1,'60–84%'],[1,'40–59%']]);
+});

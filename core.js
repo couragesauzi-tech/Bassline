@@ -132,9 +132,10 @@ const dayNum=d=>{if(!d)return 0;const[y,m,x]=d.split('-').map(Number);return y*1
 function goalFor(s,day){let g=s.goal;for(const[from,v]of s.goalHist||[])if(dayNum(from)<=dayNum(day))g=v;return g}
 
 /* pitch and tuner */
-function detectPitch(buf,sr,{D=4,gate=.008,fmax=450,fmin=28,loose=0,deep=false}={}){const n=buf.length/D|0,x=new Float32Array(n);let e=0;
+function detectPitch(buf,sr,{D=4,gate=.008,fmax=450,fmin=28,loose=0,deep=false,lp=600}={}){const n=buf.length/D|0,x=new Float32Array(n);let e=0;
 for(let i=0;i<n;i++){let s=0;for(let j=0;j<D;j++)s+=buf[i*D+j];x[i]=s/D;e+=x[i]*x[i]}
-if(Math.sqrt(e/n)<gate)return null;const fs=sr/D,tmin=Math.max(2,Math.floor(fs/fmax)),tmax=Math.min(n/2|0,Math.ceil(fs/fmin)),m=n-tmax,d=new Float32Array(tmax+1);
+/* the gate listens to the whole sound; the pitch only to the lows, so bright EQ and string clicks do not mislead it */
+if(Math.sqrt(e/n)<gate)return null;const fs=sr/D;if(lp)lowPass(x,fs,lp);const tmin=Math.max(2,Math.floor(fs/fmax)),tmax=Math.min(n/2|0,Math.ceil(fs/fmin)),m=n-tmax,d=new Float32Array(tmax+1);
 for(let t=1;t<=tmax;t++){let s=0;for(let j=0;j<m;j++){const v=x[j]-x[j+t];s+=v*v}d[t]=s}
 let run=0;const c=new Float32Array(tmax+1);c[0]=1;for(let t=1;t<=tmax;t++){run+=d[t];c[t]=run?d[t]*t/run:1}
 const refine=t=>{const a=c[t-1],b=c[t],g=c[t+1],den=a-2*b+g,sh=den?.5*(a-g)/den:0;return fs/(t+sh)};
@@ -144,6 +145,9 @@ for(let t=tmin;t<tmax;t++){if(c[t]<.15){while(t+1<tmax&&c[t+1]<c[t])t++;return r
 /* games: a messy pluck may never dip that low, so take its clearest period if it is still a fair match */
 if(loose){let t=tmin;for(let i=tmin+1;i<tmax;i++)if(c[i]<c[t])t=i;if(c[t]<loose&&t>tmin&&t<tmax-1){while(t/2>=tmin){const h=Math.round(t/2);let u=h-1;for(let i=h;i<=h+1;i++)if(c[i]<c[u])u=i;if(c[u]<c[t]+.1)t=u;else break}return fs/deeper(t)}}
 return null}
+/* two gentle low-pass stages in a row (24 dB per octave) */
+function lowPass(x,fs,hz){const w=2*Math.PI*hz/fs,al=Math.sin(w)/Math.SQRT2,c=Math.cos(w),a0=1+al,b0=(1-c)/2/a0,b1=(1-c)/a0,a1=-2*c/a0,a2=(1-al)/a0;
+for(let pass=0;pass<2;pass++){let x1=x[0],x2=x[0],y1=x[0],y2=x[0];for(let i=0;i<x.length;i++){const v=x[i],y=b0*v+b1*x1+b0*x2-a1*y1-a2*y2;x2=x1;x1=v;y2=y1;y1=y;x[i]=y}}}
 const TUNINGS={bass:[28,33,38,43],guitar:[40,45,50,55,59,64],chromatic:null};
 const noteLabel=m=>NAMES[mod(m)]+(Math.floor(m/12)-1);
 function tune(f,mode='chromatic',a4=440){const x=69+12*Math.log2(f/a4),t=TUNINGS[mode];let m=Math.round(x),string=null;
@@ -202,7 +206,11 @@ let streak=0;for(let d=date;info(d).met;d=back(d,1))streak++;let before=0;for(le
 lines.push(a.met?`Target met (${a.min}/${a.goal} min). Streak: ${streak} day${streak===1?'':'s'}.`:`${Math.ceil((a.goal*60-a.secs)/60)} min short of the ${a.goal} min target.`+(before?` A ${before}-day streak was on the line.`:''));
 const worst=[...a.games].sort((x,y)=>x.pct-y.pct)[0];
 const tip=!a.secs&&!a.games.length?'Tip: even 10 minutes restarts the habit.':worst&&worst.pct<60?`Tip: slow ${worst.name} down by 10 BPM and repeat until you pass 80%.`:worst&&worst.pct<85?`Tip: run ${worst.name} twice more and listen for late notes.`:!a.games.length?'Tip: finish one practice game so accuracy can be tracked.':!a.met?'Tip: split the target into two short sessions.':'Tip: strong day. Raise the tempo by 2 to 5 BPM.';
-return{lines,tip,games:a.games.map(s=>`${s.name}: ${s.pct}%`)}}
+const kpi={min:a.min,goal:a.goal,met:a.met,acc:a.acc,streak};return{lines,tip,kpi,games:a.games}}
+/* the day's games, sorted into sections and score bands */
+const BANDS=[[85,'85%+','good'],[60,'60–84%','warn'],[40,'40–59%','bad'],[20,'20–39%','bad'],[0,'0–19%','bad']];
+function daySections(games){const kind=s=>s.id.startsWith('game:w')?'Warm-ups':s.id.startsWith('game:')?'Games':s.practice?'Analyze parts':'Songs';
+return['Games','Warm-ups','Songs','Analyze parts'].map(name=>{const list=games.filter(s=>kind(s)===name);return{name,count:list.length,bands:BANDS.map(([min,label,tone],i)=>({label,tone,list:list.filter(s=>s.pct>=min&&(!i||s.pct<BANDS[i-1][0]))})).filter(b=>b.list.length)}})}
 /* Simple chords: basic major/minor triads, with brief passing chords folded into the chord before them
    (a brief first chord joins the one after it). The input is left untouched. */
 function simplifyChords(chords,bpm,end){const bar=240/(bpm||90),thr=Math.max(.75,bar*.36),tri=n=>n.replace(/maj7|m7|7/,q=>q==='m7'?'m':'');
@@ -223,7 +231,9 @@ if(!kept&&inside.length){const n=inside[0];let m=n.m-mod(n.m-tones[0]);if(m<28)m
 return out}
 /* never gamed songs first (ones a session has not tried yet before the rest), then the least gamed */
 function leastGamed(pool,count){const min=Math.min(...pool.map(count)),low=pool.filter(s=>count(s)===min),old=Math.min(...low.map(s=>s.tried||0));return low.filter(s=>(s.tried||0)===old)}
-function nextBpm(last,fallback){if(!last)return{bpm:fallback,auto:false};const up=last.pct>80&&last.bpm<240;return{bpm:up?Math.min(240,last.bpm+2):last.bpm,auto:up,from:last.bpm}}
+function nextBpm(last,fallback){if(!last)return{bpm:fallback,auto:false};const step=last.pct==null?0:last.pct>80?2:last.pct<50?-4:0,bpm=step>0?Math.min(240,last.bpm+step):step<0?Math.min(last.bpm,Math.max(40,last.bpm+step)):last.bpm;return{bpm,auto:bpm!==last.bpm,from:last.bpm}}
+/* a song's next game tempo: 4 BPM slower under 50%, 2 back above 80%; never under half speed or 40. null is full speed */
+function songTempo(full,played,pct){const floor=Math.min(full,Math.max(40,Math.round(full/2)));if(pct<50)return Math.max(floor,played-4);const v=pct>80?played+2:played;return v>=full?null:v}
 /* gain that brings the loud parts of a bass take up to the song's level */
 function levelBass(x,sr,songRms){const w=Math.max(1,Math.round(sr*.05)),r=[];for(let i=0;i+w<=x.length;i+=w){let e=0;for(let j=i;j<i+w;j++)e+=x[j]*x[j];r.push(Math.sqrt(e/w))}
 const ref=[...r].sort((a,b)=>a-b)[Math.floor(r.length*.98)]||0;if(ref<.0015)return{gain:1,silent:true};
@@ -318,6 +328,6 @@ function weakSpots(scores){const count={},who={},add=(m,s)=>{if(!s.id.startsWith
 for(const s of scores.slice(-20))for(const[d,n]of Object.entries(s.missedBy||{})){if(!n)continue;count[d]=(count[d]||0)+n;add(who[d]||=new Map(),s)}
 const ranked=Object.keys(count).sort((a,b)=>count[b]-count[a]),out=ranked.filter((d,i)=>i<3||['2','♭2','3','♭3'].includes(d)).map(d=>({name:'Missing '+d,label:'Missing scale degree '+d,count:count[d]+'×',songs:who[d]}));
 const mods=new Map();for(const s of scores)if(s.modulates)add(mods,s);if(mods.size)out.push({name:'Key changes',label:'Songs with key changes',count:String(mods.size),songs:mods});return out}
-const Core={coverage,compactScale,walkNote,pickVoice,stemCombo,weakSpots,lockPositions,keyFit,scoreChords,scoreBass,targetOf,segment,sections,tidy,tidyChords,feel,leastGamed,nextBpm,levelBass,softLimit,simplifyNotes,simplifyChords,streakBonus,extras,overall,stretch,buckets,judge,drillTarget,warmBar,dayReport,NAMES,degree,keyName,chordPcs,POINTS,classify,award,tally,detectKey,keyRegions,keyAt,inScale,bestStart,positions,scaleShape,routineSong,migrateStats,goalFor,detectPitch,TUNINGS,noteLabel,tune};
+const Core={coverage,compactScale,walkNote,pickVoice,stemCombo,weakSpots,lockPositions,keyFit,scoreChords,scoreBass,targetOf,segment,sections,tidy,tidyChords,feel,leastGamed,nextBpm,songTempo,levelBass,softLimit,simplifyNotes,simplifyChords,streakBonus,extras,overall,stretch,buckets,judge,drillTarget,warmBar,dayReport,daySections,NAMES,degree,keyName,chordPcs,POINTS,classify,award,tally,detectKey,keyRegions,keyAt,inScale,bestStart,positions,scaleShape,routineSong,migrateStats,goalFor,detectPitch,TUNINGS,noteLabel,tune};
 if(typeof module!=='undefined')module.exports=Core;else root.Core=Core;
 })(this);

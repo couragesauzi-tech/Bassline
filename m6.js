@@ -3,10 +3,25 @@
 const native=window.M6Native;if(!native)return;
 const RATE=48000,M6=window.M6={on:false};
 const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+32768));return btoa(s)};
-let over=false,warned=0;
-/* rounds off peaks above 0.9 so loud material cannot clip hard at the M6 */
-const limit=v=>{const a=Math.abs(v);if(a<=.9)return v;over=true;return Math.sign(v)*(.9+.099*Math.tanh((a-.9)/.099))};
-let feed=null,master=null,tap=null,timer=null,next=0,peak=0,shown=0,savedLat;
+let warned=0;
+let feed=null,master=null,inNode=null,outNode=null,timer=null,peak=0,shown=0,savedLat,module=null;
+/* Both directions run on the audio thread, so a busy screen cannot punch holes in the sound. */
+const WORKLET=`
+/* M6 input: one continuous stream with a 120 ms cushion, nudged very slightly to follow the M6 clock */
+registerProcessor('m6-in',class extends AudioWorkletProcessor{
+constructor(){super();this.r=new Float32Array(96000);this.w=0;this.p=0;this.on=false;this.alive=true;
+this.port.onmessage=e=>{if(!e.data){this.alive=false;return}for(const v of e.data)this.r[this.w++%96000]=v;if(this.w-this.p>24000)this.p=this.w-5760}}
+process(_,out){const o=out[0][0],have=this.w-this.p;if(!this.on&&have>=5760)this.on=true;
+if(this.on){const step=48000/sampleRate*(1+Math.max(-.002,Math.min(.002,(have-5760)/2e6)));
+if(have<step*o.length+2)this.on=false;
+else for(let i=0;i<o.length;i++){const j=Math.floor(this.p),f=this.p-j,a=this.r[j%96000];o[i]=a+(this.r[(j+1)%96000]-a)*f;this.p+=step}}
+return this.alive}});
+/* M6 output: 48 kHz stereo 16-bit, with peaks above 0.9 rounded off */
+registerProcessor('m6-out',class extends AudioWorkletProcessor{
+constructor(){super();this.b=new Int16Array(4096);this.n=0;this.over=false;this.alive=true;this.port.onmessage=()=>this.alive=false}
+limit(v){const a=Math.abs(v);if(a<=.9)return v;this.over=true;return Math.sign(v)*(.9+.099*Math.tanh((a-.9)/.099))}
+process(inp){const c=inp[0],L=c[0],R=c[1]||L;for(let i=0;i<128;i++){this.b[this.n++]=this.limit(L?L[i]:0)*32767;this.b[this.n++]=this.limit(R?R[i]:0)*32767}
+if(this.n===4096){this.port.postMessage({pcm:this.b,over:this.over});this.n=0;this.over=false}return this.alive}});`;
 
 const box=document.createElement('div');box.className='panel';
 box.innerHTML='<h2>MOTU M6</h2><div class="row"><button class="primary" id="m6Btn">Connect M6</button><label class="sel">Listen to <select id="m6In"></select></label></div><p class="small" id="m6Msg" role="status">Plug the M6 into the phone, then tap Connect. Press MON on the M6 to hear your bass.</p><p class="small">To hear your bass, press MON on its input on the M6 and turn the input monitor mix knob toward the middle.</p><progress id="m6Level" max="60" value="0"></progress><p class="small" id="m6Db">Input level: connect the M6, then play.</p>';
@@ -24,13 +39,11 @@ const d=audioCtx().createMediaStreamDestination(),f=feed;f.connect(d);
 for(const t of d.stream.getTracks()){const stop=t.stop.bind(t);t.stop=()=>{stop();try{f.disconnect(d)}catch{}}}return d.stream};
 
 function pull(){if(bg&&!recording)return;const s=native.read();if(!s)return;const bin=atob(s),n=bin.length>>1;if(!n)return;
-const c=audioCtx(),buf=c.createBuffer(1,n,RATE),x=buf.getChannelData(0);
+const x=new Float32Array(n);
 for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|bin.charCodeAt(2*i+1)<<8;if(v>32767)v-=65536;x[i]=v/32768;peak=Math.max(peak,Math.abs(x[i]))}
 if(performance.now()-shown>200){const db=peak?20*Math.log10(peak):-90;$('m6Level').value=Math.max(0,db+60);
 $('m6Db').textContent=peak<.008?'Input level: no signal. Check the input chosen above and the M6 gain knob.':peak>.98?'Input level: clipping. Turn the M6 gain down.':`Input level: ${Math.round(db)} dB, good.`;peak=0;shown=performance.now()}
-if(next>c.currentTime+.3)return;/* drop a backlog; restarting earlier would overlap what is already queued */
-if(next<c.currentTime+.01)next=c.currentTime+.05;
-const src=c.createBufferSource();src.buffer=buf;src.connect(feed);src.start(next);next+=buf.duration}
+inNode?.port.postMessage(x)}
 
 /* Everything the app sends to ctx.destination is collected and written to M6 outputs 1-2. */
 const theme=v=>{document.documentElement.dataset.theme=v;$('m6Theme').value=v};
@@ -50,22 +63,21 @@ store('meta','readonly',x=>x.getAll()).then(all=>{const get=k=>all?.find(m=>m.id
 function route6(on){const c=audioCtx();
 if(!nodes){const s=c.createMediaElementSource(audio),a=c.createBiquadFilter(),b=c.createBiquadFilter();s.connect(a).connect(b).connect(c.destination);nodes=[a,b];route()}
 nodes[1].disconnect();
-if(on){feed=c.createGain();timer=setInterval(pull,20);if($('m6Out').value==='m6'){master=c.createGain();master.gain.value=level();tap=c.createScriptProcessor(4096,2,2);let pos=0,lastL=0,lastR=0;
-tap.onaudioprocess=e=>{const L=e.inputBuffer.getChannelData(0),R=e.inputBuffer.getChannelData(1),step=e.inputBuffer.sampleRate/RATE,out=[];
-/* smooth resampling to 48 kHz that carries its position across blocks, so there are no clicks at the joins */
-for(;pos<L.length-1;pos+=step){const j=Math.floor(pos),f=pos-j,a=j<0?lastL:L[j],b=j<0?lastR:R[j];
-out.push(limit(a+(L[j+1]-a)*f)*32767,limit(b+(R[j+1]-b)*f)*32767)}
-if(over&&performance.now()-warned>1500){warned=performance.now();const w=$('m6Peak');if(w)w.textContent='Output peaked and was softened. Lower M6 volume if it sounds rough.';over=false}
-pos-=L.length;lastL=L[L.length-1];lastR=R[R.length-1];
-const pcm=new Int16Array(out);
-native.write(b64(new Uint8Array(pcm.buffer)))};
-master.connect(tap);tap.connect(c.destination);/* the tap outputs silence */
-Object.defineProperty(c,'destination',{value:master,configurable:true})}}
-else{clearInterval(timer);delete c.destination;master?.disconnect();tap?.disconnect();feed?.disconnect();if(tap)tap.onaudioprocess=null;master=tap=null}
+if(on){const real=c.destination,mine=feed=c.createGain();timer=setInterval(pull,20);let sum=null;
+if($('m6Out').value==='m6'){sum=master=c.createGain();master.gain.value=level();Object.defineProperty(c,'destination',{value:master,configurable:true})}
+module||=c.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET],{type:'text/javascript'})));
+module.then(()=>{if(feed!==mine)return;
+inNode=new AudioWorkletNode(c,'m6-in',{numberOfInputs:0,outputChannelCount:[1]});inNode.connect(mine);
+if(!sum)return;outNode=new AudioWorkletNode(c,'m6-out',{channelCount:2,channelCountMode:'explicit'});
+outNode.port.onmessage=e=>{if(e.data.over&&performance.now()-warned>1500){warned=performance.now();const w=$('m6Peak');if(w)w.textContent='Output peaked and was softened. Lower M6 volume if it sounds rough.'}
+native.write(b64(new Uint8Array(e.data.pcm.buffer)))};
+sum.connect(outNode).connect(real);/* the node outputs silence */}).catch(()=>{module=null;$('m6Msg').textContent='Could not start M6 audio. Update Android System WebView.'})}
+else{clearInterval(timer);delete c.destination;inNode?.port.postMessage(null);outNode?.port.postMessage(null);if(outNode)outNode.port.onmessage=null;
+for(const n of[inNode,master,outNode,feed])n?.disconnect();inNode=outNode=master=feed=null}
 nodes[1].connect(c.destination)}
 
 M6.onState=s=>{const was=M6.on;$('m6Msg').textContent=s.message;
-if(s.on!==was){if(game)gameStop(false);if(recording)stopRec();if(drill)stopDrill(false);if(typeof anStop==='function')anStop();stopSpeech();closeTuner();stopMix();audio.pause();M6.on=s.on;next=0;peak=0;route6(s.on);
+if(s.on!==was){if(game)gameStop(false);if(recording)stopRec();if(drill)stopDrill(false);if(typeof anStop==='function')anStop();stopSpeech();closeTuner();stopMix();audio.pause();M6.on=s.on;peak=0;route6(s.on);
 if(s.on){savedLat=latencyMs;if(latencyMs==null)latencyMs=300}else latencyMs=savedLat;calUI();
 if(s.on){inputOptions(s.inputs);store('meta','readonly',x=>x.get('m6in')).then(m=>{const v=m?.value||1;$('m6In').value=v;native.setInputs(+$('m6In').value||1)})}
 $('m6Btn').textContent=s.on?'Disconnect M6':'Connect M6';say(s.on?'M6 connected. Run Calibrate delay in Cover before Game mode.':s.message)}};
