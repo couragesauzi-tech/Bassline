@@ -181,18 +181,25 @@ function warmBar(w,bar,open){const off=open.length-4,at=(s,f)=>({s:off+s,f,m:ope
 root=pc=>at(0,mod(pc-open[off])),times=(n,f)=>Array.from({length:n},(_,i)=>f(i)),cfgc=root([0,5,7,0][bar%4]),hit=n=>({...n,say:'Hit '+spoken(NAMES[n.m%12])}),one=(list)=>list.map((n,i)=>i?{...n,say:null}:n),
 ping=(list,i)=>{const p=2*list.length-2,j=i%p;return list[j<list.length?j:p-j]};
 switch(w){
-case 0:case 12:{const s=bar%4;return(w?[5,7,8,7]:[1,2,3,4]).map(f=>named(at(s,f)))}
+case 0:{const s=bar%4;return[1,2,3,4].map(f=>named(at(s,f)))}
 case 2:{const iv=[4,7,12][bar%3],a=at(1,3),b=iv===4?at(2,2):iv===7?at(2,5):at(3,5),say=iv===4?'3':iv===7?'5':'octave';return[0,1,2,3].map(i=>i%2?{...b,say,exact:true}:{...a,say:'1'})}
 case 3:return one(times(8,()=>hit(cfgc)));
 case 4:{const k=bar%8,s=k<4?k:7-k;return(k<4?[5,6,7,8]:[8,7,6,5]).map(f=>named(at(s,f)))}
 case 5:{const a=bar%2;return[0,1,2,3].map(i=>named(at(a+(i%2)*2,0)))}
 case 6:return one(times(8,i=>({...hit(i%2?at(2,cfgc.f+2):cfgc),exact:true})));
-case 7:{const box=compactScale(0,open,4,null);return one(times(12,i=>({...deg(walkNote(box,bar*12+i)),any:true})))}
-case 8:return one(times(16,()=>({...hit(cfgc),any:true})));
 case 9:{const list=[1,3,5,7,8,10,12].map(f=>at(0,f));return times(4,i=>deg(ping(list,bar*4+i)))}
-case 10:{const list=[[1,3],[2,2],[2,5],[3,4],[3,5]].map(([s,f])=>at(s,f));return times(4,i=>deg(ping(list,bar*4+i)))}
 case 11:return times(4,i=>i%2?{...cfgc,any:true,muted:true,say:null}:i?{...cfgc,say:null}:hit(cfgc));
 default:return[]}}
+/* vi arpeggio into IV, as [semitones above the vi root, strings above it, major-scale number]. */
+const VI_PATTERNS={tenth:['Root, 3rd up an octave, 5th, to 4',[[0,0,'6'],[15,3,'1'],[7,1,'3'],[8,1,'4']]],
+fifth:['Root, 5th, 3rd, to 4',[[0,0,'6'],[7,1,'3'],[15,3,'1'],[8,1,'4']]],
+turn:['Turnaround walk through 5',[[0,0,'6'],[3,0,'1'],[7,1,'3'],[10,2,'5'],[8,1,'4']]],
+down:['Descending into 4',[[12,2,'6'],[7,1,'3'],[3,0,'1'],[2,0,'7'],[-4,0,'4']]],
+box:['4-fret box',[[0,0,'6'],[3,0,'1'],[7,1,'3'],[8,1,'4']]]};
+function viShape(pattern,keyRoot,open){const off=open.length-4;let s0=off,f0=mod(keyRoot+9-open[off]);if(f0>9){s0++;f0-=5}
+return VI_PATTERNS[pattern][1].map(([iv,ds,num])=>{if(iv<0){if(f0>=4)ds=0;else{iv+=12;ds=1}}let s=s0+ds,f=open[s0]+f0+iv-open[s];
+while(s>=open.length||f<0){s--;f=open[s0]+f0+iv-open[s]}if(f>12&&s<open.length-1){s++;f=open[s0]+f0+iv-open[s]}
+return{s,f,m:open[s]+f,num,chord:num==='4'?'IV':'vi'}})}
 /* What happened on one day, compared with the day before. */
 function dayReport(stats,scores,date){const key=d=>`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`,back=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-n);
 const info=d=>{const games=scores.filter(s=>key(new Date(s.t))===key(d)),total=games.reduce((a,s)=>a+(s.total||0),0),hits=games.reduce((a,s)=>a+Math.min(s.hits||0,s.total||0),0),secs=stats.days[key(d)]||0,goal=goalFor(stats,key(d));
@@ -328,6 +335,6 @@ function weakSpots(scores){const count={},who={},add=(m,s)=>{if(!s.id.startsWith
 for(const s of scores.slice(-20))for(const[d,n]of Object.entries(s.missedBy||{})){if(!n)continue;count[d]=(count[d]||0)+n;add(who[d]||=new Map(),s)}
 const ranked=Object.keys(count).sort((a,b)=>count[b]-count[a]),out=ranked.filter((d,i)=>i<3||['2','♭2','3','♭3'].includes(d)).map(d=>({name:'Missing '+d,label:'Missing scale degree '+d,count:count[d]+'×',songs:who[d]}));
 const mods=new Map();for(const s of scores)if(s.modulates)add(mods,s);if(mods.size)out.push({name:'Key changes',label:'Songs with key changes',count:String(mods.size),songs:mods});return out}
-const Core={coverage,compactScale,walkNote,pickVoice,stemCombo,weakSpots,lockPositions,keyFit,scoreChords,scoreBass,targetOf,segment,sections,tidy,tidyChords,feel,leastGamed,nextBpm,songTempo,levelBass,softLimit,simplifyNotes,simplifyChords,streakBonus,extras,overall,stretch,buckets,judge,drillTarget,warmBar,dayReport,daySections,NAMES,degree,keyName,chordPcs,POINTS,classify,award,tally,detectKey,keyRegions,keyAt,inScale,bestStart,positions,scaleShape,routineSong,migrateStats,goalFor,detectPitch,TUNINGS,noteLabel,tune};
+const Core={coverage,compactScale,walkNote,pickVoice,stemCombo,weakSpots,lockPositions,keyFit,scoreChords,scoreBass,targetOf,segment,sections,tidy,tidyChords,feel,leastGamed,nextBpm,songTempo,levelBass,softLimit,simplifyNotes,simplifyChords,streakBonus,extras,overall,stretch,buckets,judge,drillTarget,warmBar,viShape,VI_PATTERNS,dayReport,daySections,NAMES,degree,keyName,chordPcs,POINTS,classify,award,tally,detectKey,keyRegions,keyAt,inScale,bestStart,positions,scaleShape,routineSong,migrateStats,goalFor,detectPitch,TUNINGS,noteLabel,tune};
 if(typeof module!=='undefined')module.exports=Core;else root.Core=Core;
 })(this);

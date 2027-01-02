@@ -206,11 +206,10 @@ li.tint{border-radius:8px;border-top:0;margin-top:6px;padding:8px}
 <p class="small">Click mode counts the bottom number of the time signature. Drum patterns count the main beats.</p></div>
 <div class="box" id="drillBox"><h2>Practice games</h2>
 <div class="row"><label class="sel">Game <select id="dKind"></select></label><label class="sel">Rounds <select id="dRounds"><option selected>8</option><option>16</option><option>24</option></select></label></div>
-<div class="row" id="dBoxOpts" hidden><label class="sel">Key <select id="dKey"></select></label><label class="sel">Box <select id="dWidth"><option value="3">3 frets</option><option value="4" selected>4 frets</option><option value="5">5 frets</option></select></label><label class="sel">Position <select id="dPos"></select></label></div>
+<div class="row" id="dBoxOpts" hidden><label class="sel">Key <select id="dKey"></select></label><label class="sel">Box <select id="dWidth"><option value="3">3 frets</option><option value="4" selected>4 frets</option><option value="5">5 frets</option></select></label><label class="sel">Position <select id="dPos"></select></label><label class="sel">Pattern <select id="dPat"></select></label></div>
 <p class="small" id="dHelp" style="white-space:pre-line;color:var(--fg)"></p><div class="box" id="dRules" hidden><span class="small" id="dVoice" role="status"></span></div><div class="row"><button id="dSay">Repeat instruction</button><label class="sel">Speak rules <input type="checkbox" id="dSpeak"></label><label class="sel">Callouts <input type="checkbox" id="dCall"></label></div><p class="small" id="dBpm" role="status" hidden></p><div id="dHead"><h3 id="dTitle"></h3><span class="badge">Counts 20% of progress</span></div><div id="dTarget" hidden></div><p id="dSub" role="status" style="margin:0;text-align:center">Uses the metronome tempo above. Wear headphones.</p>
 <svg id="dNeck" viewBox="0 0 600 150" role="img" aria-label="Target on the fretboard" style="width:100%;background:var(--wood);border-radius:8px"></svg>
 <div class="row" style="flex-wrap:nowrap"><button class="primary" id="dBtn">Start game</button><span id="dScore" style="flex:1;min-width:0"></span><button id="autoNext" aria-pressed="false">Auto-next</button></div><p class="small" id="dHeard" role="status"></p></div>
-<div class="box"><h2>Warm-up presets</h2><select id="preset" aria-label="Warm-up preset"></select><p class="small" id="presetText"></p><div class="row"><button class="primary" id="warmBtn">Play as game</button></div></div>
 <div class="box"><h2>Speed builder</h2>
 <label class="f">Raise by (BPM, 0 is off) <input type="number" id="inc" min="0" max="20" value="0"></label>
 <label class="f">Every (bars) <input type="number" id="bars" min="1" max="32" value="4"></label>
@@ -266,7 +265,7 @@ li.tint{border-radius:8px;border-top:0;margin-top:6px;padding:8px}
 <div class="row xport"><button class="primary" id="play">Play</button><button id="nextSong">Next song</button><button id="shuffle" aria-pressed="false">Shuffle</button><button id="back">Back 5 s</button>
 <button id="slow" aria-pressed="false">Speed 100%</button><button id="focus" aria-pressed="false">Bass focus</button><button id="loop" aria-pressed="false">Loop chord</button><button id="ab" aria-pressed="false">A–B</button><button id="loopSong" aria-pressed="false">Loop song</button><button id="gameQuick" aria-pressed="false">Game mode</button><button id="toAnalyze">Send to Analyze</button><button id="moreCtl" aria-expanded="false" aria-controls="playMore">Settings ▾</button>
 <span class="time" id="time">0:00 / 0:00</span></div></div>
-<p class="hint">Notes and chords are estimates worked out on your device. Songs, takes and playlists stay in this browser, so keep your original files. Bassline v1.24</p>
+<p class="hint">Notes and chords are estimates worked out on your device. Songs, takes and playlists stay in this browser, so keep your original files. Bassline v1.25</p>
 </main>
 <script src="core.js"></script>
 <script id="stemdsp" type="text/js-worker">
@@ -999,8 +998,6 @@ const PRESETS=[['Gentle warm-up',60,2,4,90,'Play one finger per fret, frets 1 to
 ['Spider walk',60,2,4,110,'Frets 5-6-7-8 on each string, one finger per fret, then back. Keep fingers close to the strings.'],['String crossing',70,3,4,120,'Alternate E and D strings, then A and G, with strict index-middle alternation.'],['Octave bounce',80,4,4,140,'Play root and octave in eighth notes through C, F, G and C.'],
 ['Triplet feel',65,3,4,110,'Three even notes per click on a major scale.'],['Sixteenth endurance',60,2,8,100,'Four notes per click on one string. Stay relaxed for the whole run.'],['Long neck shifts',55,2,4,90,'Play one scale up a single string from fret 1 to 12 and back.'],
 ['Raking arpeggios',70,3,4,115,'Major 7th arpeggios up and down. Let the plucking finger fall through on the way down.'],['Ghost note groove',85,2,8,110,'Root on beats 1 and 3, muted notes in between.'],['Slow burn legato',50,1,8,70,'Hammer-ons and pull-offs, frets 5-7-8, every string.']];
-$('preset').replaceChildren(new Option('Choose a preset…',''),...PRESETS.flatMap((p,i)=>i===1?[]:[new Option(`${p[0]}: ${p[1]} to ${p[4]} BPM`,i)]));
-$('preset').onchange=e=>{const p=PRESETS[e.target.value];$('presetText').textContent=p?p[5]+' Press Start above.':'';if(!p)return;setTempo(p[1]);$('inc').value=p[2];$('bars').value=p[3];$('top').value=p[4]};
 
 /* ---------- hiding artists, folders, albums ---------- */
 function hide(k,v){if(v&&!hidden.some(h=>h.k===k&&h.v===v))hidden.push({k,v});saveHidden()}
@@ -1128,12 +1125,12 @@ const brief=(goal,start,when)=>`Goal: ${goal}\nStart: ${start}\nWhen: ${when}`;
 const HOW='4 count-in clicks, then one pluck on EVERY click. Each bar is one round.';
 const DRILLS={box:['Compact major scale',brief('walk the major scale without leaving the box.','on the green root, using the key, box width and position below.',HOW+' Scale numbers are called out. Up, then down.')],
 boxm:['Compact minor scale',brief('walk the natural minor scale without leaving the box.','on the green root, using the key, box width and position below.',HOW+' Scale numbers are called out. Up, then down.')],
+vi:['vi → IV arpeggios',brief('arpeggiate the 6 minor chord, then resolve to 4.','on the vi root, using the key and pattern below. Follow the numbered dots and arrows.','4 count-in clicks, then one pluck on EVERY click. Each time through the pattern is one round; the numbers are called out.')],
 chord:['Root to chord tone',brief('play a chord root, then its 3rd or 5th in the next round.','find the root low on the neck.','4 clicks per round: pluck on the 3rd (high) click.')]};
 let drill=null;
 $('dKind').replaceChildren(...Object.entries(DRILLS).map(([k,v])=>new Option(v[0],k)));
-const PER=[1,1,1,2,1,1,2,3,4,1,1,1,1];PRESETS.forEach((p,i)=>{if(i!==1)DRILLS['w'+i]=['Warm-up: '+p[0],brief(p[5],'follow the dot and the callouts.','4 count-in clicks, then one pluck on EVERY click'+(PER[i]>1?`; the click speeds up to ${PER[i]} per beat, high on the beat`:'')+'. Each bar is one round.')]});
+const PER=[1,1,1,2,1,1,2,3,4,1,1,1,1];PRESETS.forEach((p,i)=>{if(![1,7,8,10,12].includes(i))DRILLS['w'+i]=['Warm-up: '+p[0],brief(p[5],'follow the dot and the callouts.','4 count-in clicks, then one pluck on EVERY click'+(PER[i]>1?`; the click speeds up to ${PER[i]} per beat, high on the beat`:'')+'. Each bar is one round.')]});
 $('dKind').replaceChildren(...Object.entries(DRILLS).map(([k,v])=>new Option(v[0],k)));
-$('warmBtn').onclick=()=>{const i=$('preset').value;if(i===''){$('presetText').textContent='Choose a preset first.';return}$('dKind').value='w'+i;$('dKind').onchange();startDrill();$('drillBox').scrollIntoView({behavior:'smooth'})};
 const isBox=k=>k==='box'||k==='boxm';
 const boxNow=()=>Core.compactScale(+$('dKey').value,open5(),+$('dWidth').value,$('dPos').value===''?null:+$('dPos').value,$('dKind').value==='boxm');
 function drawBox(b,t){const o=open5(),n=o.length,y=s=>122-s*(100/(n-1)),w=560/b.width,x=f=>34+(f-b.start+.5)*w;let h='';
@@ -1143,8 +1140,17 @@ for(let f=b.start;f<b.start+b.width;f++)h+=`<text x="${x(f)}" y="147" text-ancho
 for(const p of b.notes){const on=t&&p.s===t.s&&p.f===t.f;h+=`<circle cx="${x(p.f)}" cy="${y(p.s)}" r="${on?14:11}" fill="${p.degree==='1'?'#3ddc84':'#ff9a4d'}"${on?' stroke="#fff" stroke-width="4"':t?' opacity=".55"':''}/><text x="${x(p.f)}" y="${y(p.s)+4}" text-anchor="middle" font-size="12" font-weight="800" fill="#1c0d03">${p.degree}</text>`}
 $('dNeck').innerHTML=h}
 const boxTarget=(b,i)=>{const p=Core.walkNote(b,i),str=NAMES[open5()[p.s]%12];return{m:p.m,s:p.s,f:p.f,box:b,exact:true,label:`${p.degree} · ${NAMES[p.m%12]}`,sub:`${str} string, ${p.f?'fret '+p.f:'open'}`}};
-const drawFor=t=>t.box?drawBox(t.box,t):drawTarget(t.m,t.hide,t);
-function preview(){const kind=$('dKind').value;$('dBoxOpts').hidden=!isBox(kind);
+const drawFor=t=>t.vi?drawVi(t.vi,t.idx):t.box?drawBox(t.box,t):drawTarget(t.m,t.hide,t);
+function viNotes(){const key=+$('dKey').value,list=Core.viShape($('dPat').value,key,open5());
+return list.map((n,i)=>({...n,vi:list,idx:i,exact:true,say:n.num,label:`${n.num} · ${NAMES[n.m%12]}`,sub:`${n.chord==='IV'?'IV: resolve':'vi arpeggio'} · ${NAMES[open5()[n.s]%12]} string, ${n.f?'fret '+n.f:'open'}`}))}
+/* every note of the shape, numbered in playing order, with arrows between them */
+function drawVi(list,cur){drawTarget(null);const n=open5().length,y=s=>125-s*(100/(n-1)),x=f=>f?40+(f-.5)*46:20;
+let h='<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fff"/></marker></defs>';
+list.slice(1).forEach((b,i)=>{const a=list[i],dx=x(b.f)-x(a.f),dy=y(b.s)-y(a.s),d=Math.hypot(dx,dy)||1,k=15/d;if(d>30)h+=`<line x1="${x(a.f)+dx*k}" y1="${y(a.s)+dy*k}" x2="${x(b.f)-dx*k}" y2="${y(b.s)-dy*k}" stroke="#fff" stroke-width="${i===cur-1?3:1.5}" opacity="${i===cur-1?1:.5}" marker-end="url(#arr)"/>`});
+list.forEach((p,i)=>{const on=i===cur;h+=`<circle cx="${x(p.f)}" cy="${y(p.s)}" r="${on?14:11}" fill="${p.chord==='IV'?'#3ddc84':'#ff9a4d'}"${on?' stroke="#fff" stroke-width="4"':' opacity=".7"'}/><text x="${x(p.f)}" y="${y(p.s)+4}" text-anchor="middle" font-size="12" font-weight="800" fill="#1c0d03">${p.num}</text>`});
+$('dNeck').insertAdjacentHTML('beforeend',h)}
+function preview(){const kind=$('dKind').value,vi=kind==='vi';$('dBoxOpts').hidden=!isBox(kind)&&!vi;for(const id of['dWidth','dPos'])$(id).parentElement.hidden=vi;$('dPat').parentElement.hidden=!vi;
+if(vi){for(const o of $('dKey').options)o.text=NAMES[o.value]+' major';const l=viNotes();drawVi(l[0].vi,0);$('dSub').textContent=`Key of ${NAMES[+$('dKey').value]} major. Play ${l.map(t=>t.num).join(' → ')}. Start: ${l[0].sub}.`;return}
 if(!isBox(kind)){drawTarget(null);return}
 const w=+$('dWidth').value,v=$('dPos').value;$('dPos').replaceChildren(new Option('Auto',''),...Array.from({length:14-w},(_,i)=>new Option(i?'From fret '+i:'Open',i)));$('dPos').value=v;if($('dPos').selectedIndex<0)$('dPos').value='';
 const b=boxNow(),t=b.notes.length?boxTarget(b,0):null;drawBox(b,t);
@@ -1152,7 +1158,8 @@ for(const o of $('dKey').options)o.text=NAMES[o.value]+(b.minor?' minor':' major
 $('dSub').textContent=`${NAMES[b.root]} ${b.minor?'minor':'major'}, ${b.start?'frets '+b.start+'–'+(b.start+w-1):'open position'}. Start: ${t.label}, ${t.sub}.${b.missing.length?' This box has no '+b.missing.join(', ')+'.':''}`}
 $('dKey').replaceChildren(...NAMES.map((n,i)=>new Option(n+' major',i)));
 for(const[id,d]of[['dKey','8'],['dWidth','4']]){$(id).value=pref(id,d)}
-for(const id of['dKey','dWidth','dPos'])$(id).addEventListener('change',()=>{if(drill)stopDrill(false);keep(id,$(id).value);$('dTarget').hidden=true;preview()});
+$('dPat').replaceChildren(...Object.entries(Core.VI_PATTERNS).map(([k,v])=>new Option(v[0],k)));$('dPat').value=pref('dPat','tenth');if($('dPat').selectedIndex<0)$('dPat').value='tenth';
+for(const id of['dKey','dWidth','dPos','dPat'])$(id).addEventListener('change',()=>{if(drill)stopDrill(false);keep(id,$(id).value);$('dTarget').hidden=true;preview()});
 const dHelp=()=>{const[name,help]=DRILLS[$('dKind').value];$('dTitle').textContent=name;const best=Math.max(-1,...scores.filter(s=>s.id==='game:'+$('dKind').value).map(s=>s.pct));$('dHelp').textContent=help+(best<0?'':`\nYour best: ${best}%.`);preview()};$('dKind').onchange=()=>{if(drill)stopDrill(false);$('dTarget').hidden=true;$('dSub').textContent='Uses the metronome tempo above. Wear headphones.';$('dRules').hidden=true;dHelp();applyBpm($('dKind').value)};dHelp();
 function drawTarget(m,hide,at){const o=open5(),n=o.length,y=s=>125-s*(100/(n-1)),x=f=>f?40+(f-.5)*46:20;let h='';for(let f=0;f<=12;f++)h+=`<line x1="${40+f*46}" x2="${40+f*46}" y1="20" y2="130" stroke="#a9a294" stroke-width="${f?1.5:5}"/>`;
 o.forEach((v,s)=>h+=`<line x1="0" x2="600" y1="${y(s)}" y2="${y(s)}" stroke="#d9d4c7"/><text x="4" y="${y(s)-4}" font-size="10" fill="#d9d4c7">${NAMES[v%12]}</text>`);for(const f of[3,5,7,9,12])h+=`<text x="${x(f)}" y="147" text-anchor="middle" font-size="10" fill="#d9d4c7">${f}</text>`;
@@ -1164,7 +1171,7 @@ return list.map(d=>({key:d.keys?.[0]||Core.detectKey(d.notes,d.chords),pool:[...
 async function startDrill(){cancelNext();$('dHeard').textContent='';if(game)gameStop(false);if(recording)return;closeTuner();if(metro)$('metro').click();audio.pause();stopMix();
 const me=drill={kind:$('dKind').value,rounds:+$('dRounds').value,turn:0,points:0,total:0,list:[],show:[]};
 const warm=me.kind[0]==='w'?+me.kind.slice(1):null;if(warm!=null){const p=PRESETS[warm];me.warm={per:PER[warm],bpm:p[1],inc:p[2],bars:p[3],top:p[4]}}
-applyBpm(me.kind);me.startBpm=+$('tempo').value;if(me.warm)me.warm.bpm=me.startBpm;me.steady=me.kind!=='chord';me.w=warm;me.calls=[];me.sayEnd=0;if(isBox(me.kind))me.box=boxNow();$('dBtn').textContent='Stop game';$('dScore').textContent='';$('dTarget').textContent='Ready';$('dTarget').hidden=false;
+applyBpm(me.kind);me.startBpm=+$('tempo').value;if(me.warm)me.warm.bpm=me.startBpm;me.steady=me.kind!=='chord';me.w=warm;me.calls=[];me.sayEnd=0;if(isBox(me.kind))me.box=boxNow();if(me.kind==='vi')me.vi=viNotes();$('dBtn').textContent='Stop game';$('dScore').textContent='';$('dTarget').textContent='Ready';$('dTarget').hidden=false;
 let st;try{st=await navigator.mediaDevices.getUserMedia(micOpts())}catch{if(drill===me){stopDrill(false);$('dSub').textContent='Allow the microphone or input to play.'}return}
 if(drill!==me){st.getTracks().forEach(t=>t.stop());return}
 /* the rules finish before the count-in, so the input never scores the voice */
@@ -1182,16 +1189,17 @@ if(me.steady){for(let b=0;b<4;b++)click(me.next+b*me.beat,b?0:2,.45);me.next+=4*
 me.timer=setInterval(drillTick,20)}
 /* the notes of one bar: one for every click */
 function barNotes(d,i){const bar=`Bar ${i+1} of ${d.rounds}`;
+if(d.vi)return d.vi;
 if(d.box)return[0,1,2,3].map(k=>{const t=boxTarget(d.box,i*4+k);return{...t,say:t.label.split(' · ')[0].replace('♭','flat ')}});
 if(d.w!=null)return Core.warmBar(d.w,i,open5()).map(n=>({...n,label:n.muted?'✕':NAMES[n.m%12],sub:`${bar}: ${NAMES[open5()[n.s]%12]} string, ${n.f?'fret '+n.f:'open'}${n.muted?', muted':''}`}));
 return[]}
 function schedule(d){const t0=d.next,i=d.turn++;
 if(d.steady){const w=d.warm;if(w){d.beat=60/Math.min(Math.max(w.bpm,w.top),w.bpm+w.inc*Math.floor(i/w.bars));setTempo(60/d.beat)}
-const notes=barNotes(d,i),per=notes.length/4,step=d.beat/per,win=Math.min(.4,step/2);
+const notes=barNotes(d,i),per=d.vi?1:notes.length/4,step=d.beat/per,win=Math.min(.4,step/2);
 notes.forEach((t,k)=>{const at=t0+k*step;click(at,k===0?2:k%per?0:1,k%per?.28:.45);
 d.targets.push({at,target:t,got:null,win,from:at-win,full:Math.min(.15,step*.3)});d.total++;d.show.push({at:at-Math.min(.3,step*.5),target:t});
 /* too fast to name every note: name the bar only */
-if(t.say&&(k===0||step>=.55))callAt(d,t.say,at)});d.next+=4*d.beat;return}
+if(t.say&&(k===0||step>=.55))callAt(d,t.say,at)});d.next+=notes.length*step;return}
 const target=d.chords[i];
 for(let b=0;b<4;b++)click(t0+b*d.beat,b===2?2:0,.45);
 const at=t0+2*d.beat;d.targets.push({at,target,got:null,win:Math.min(.4,d.beat/2),from:t0-Math.min(.25,d.beat*.4)-.05,full:Math.min(.15,d.beat*.3)});d.total++;

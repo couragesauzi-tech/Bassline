@@ -156,7 +156,7 @@ test('a note with a weak fundamental is not read an octave up',()=>{
 });
 test('chord drill names the root, 3rd or 5th',()=>{const o=[28,33,38,43];const a=C.drillTarget({key:{root:4},open:o,turn:0},()=>0),b=C.drillTarget({key:{root:4},open:o,turn:1,prev:a},()=>.9);
 assert.equal(a.say,'Hit E');assert.equal(b.say,'Hit the 5th of E');});
-test('warm-up bars give one note per subdivision on the neck',()=>{const o=[28,33,38,43],per={0:1,2:1,3:2,4:1,5:1,6:2,7:3,8:4,9:1,10:1,11:1,12:1};
+test('warm-up bars give one note per subdivision on the neck',()=>{const o=[28,33,38,43],per={0:1,2:1,3:2,4:1,5:1,6:2,9:1,11:1};
 for(const[w,p]of Object.entries(per))for(let b=0;b<8;b++){const n=C.warmBar(+w,b,o);assert.equal(n.length,4*p);for(const x of n)assert.equal(x.m,o[x.s]+x.f)}});
 test('compact minor scale uses minor degrees',()=>{const b=C.compactScale(9,[28,33,38,43],4,null,true);assert.ok(b.notes.some(n=>n.degree==='3'&&n.m%12===0));});
 test('day report compares with the day before',()=>{const r=C.dayReport({goal:1,days:{'2027-1-1':140,'2027-1-2':196}},[{t:new Date(2027,0,1,12).getTime(),name:'x',pct:70,hits:7,total:10},{t:new Date(2027,0,2,12).getTime(),name:'x',pct:80,hits:8,total:10}],new Date(2027,0,2));
@@ -174,3 +174,7 @@ test('day sections split games, warm-ups, songs and parts into bands',()=>{
   const s=C.daySections([{id:'game:box',pct:90},{id:'game:w3',pct:10},{id:'a',pct:65},{id:'p',pct:45,practice:true}]);
   assert.deepEqual(s.map(x=>[x.count,x.bands[0].label]),[[1,'85%+'],[1,'0–19%'],[1,'60–84%'],[1,'40–59%']]);
 });
+test('vi to IV shapes stay on the neck in every key',()=>{const o=[28,33,38,43];
+for(let k=0;k<12;k++)for(const p of Object.keys(C.VI_PATTERNS)){const n=C.viShape(p,k,o);for(const x of n){assert.ok(x.s>=0&&x.s<4&&x.f>=0&&x.f<=12,`${k} ${p} ${x.s} ${x.f}`);assert.equal(x.m,o[x.s]+x.f)}assert.equal(n.at(-1).m%12,(k+5)%12)}
+assert.deepEqual(C.viShape('tenth',0,o).map(x=>x.m),[33,48,40,41]);
+const f=C.viShape('box',0,o).map(x=>x.f);assert.ok(Math.max(...f)-Math.min(...f)<=3);});
